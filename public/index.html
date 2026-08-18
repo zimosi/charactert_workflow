@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>游戏素材生成工作流</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>游戏素材生成工作流</h1>
+    <p class="subtitle">基于 OpenAI gpt-image-2</p>
+
+    <div class="panel theme-panel">
+      <label class="inline" style="width:100%;">
+        <span style="white-space:nowrap;">🎨 游戏主题设定</span>
+        <input type="text" id="project-theme" value="豪华度假酒店" placeholder="例如：豪华度假酒店，热带风情，明亮温暖的色调" />
+      </label>
+      <div class="theme-hint">该主题会自动加入人物 / 场景生成的 prompt，保证整体美术方向一致</div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="free">自由生成</button>
+      <button class="tab-btn" data-tab="character">人物生成</button>
+      <button class="tab-btn" data-tab="scene">场景生成</button>
+    </div>
+
+    <!-- 自由生成 -->
+    <section id="tab-free" class="tab-panel active">
+      <div class="panel">
+        <textarea id="prompt" placeholder="例如：一只戴着宇航员头盔的橘猫，站在月球表面，插画风格"></textarea>
+        <div class="row">
+          <select id="size">
+            <option value="1024x1024">方形 1024x1024</option>
+            <option value="1024x1536">竖版 1024x1536</option>
+            <option value="1536x1024">横版 1536x1024</option>
+            <option value="auto">自动</option>
+          </select>
+          <select id="quality">
+            <option value="auto">质量：自动</option>
+            <option value="high">质量：高</option>
+            <option value="medium">质量：中</option>
+            <option value="low" selected>质量：低</option>
+          </select>
+          <select id="count">
+            <option value="1">生成 1 张</option>
+            <option value="2">生成 2 张</option>
+            <option value="4">生成 4 张</option>
+          </select>
+          <button id="generate" class="push-right">生成图片</button>
+        </div>
+        <div id="status" class="status"></div>
+      </div>
+
+      <div id="grid" class="grid"></div>
+    </section>
+
+    <!-- 人物生成 -->
+    <section id="tab-character" class="tab-panel">
+      <div class="character-layout">
+        <aside class="character-sidebar">
+          <button id="char-add-row" class="sidebar-add-btn">+ 添加角色</button>
+          <div id="char-sidebar-list" class="sidebar-list"></div>
+        </aside>
+        <div class="character-detail">
+          <div id="char-rows"></div>
+          <div id="char-empty-state" class="placeholder" style="display:none;">还没有角色，点击左侧"+ 添加角色"开始</div>
+        </div>
+      </div>
+      <template id="char-row-template">
+        <div class="char-row panel">
+          <div class="row row-header">
+            <strong class="row-title">角色</strong>
+            <input type="text" class="row-title-input" style="display:none;" maxlength="40" />
+            <button class="rename-row secondary" title="重命名">✏️</button>
+            <button class="remove-row secondary push-right">删除该行</button>
+          </div>
+
+          <h2>Step 1 · 生成角色立绘</h2>
+          <textarea class="row-prompt" placeholder="例如：短发精灵弓箭手，绿色斗篷，皮质护甲"></textarea>
+          <div class="row">
+            <label class="inline">背景色
+              <input type="color" class="row-bg" value="#ffffff" />
+            </label>
+            <select class="row-quality">
+              <option value="high">质量：高</option>
+              <option value="medium">质量：中</option>
+              <option value="low" selected>质量：低</option>
+            </select>
+            <button class="row-generate push-right">生成立绘</button>
+          </div>
+          <div class="row-status status"></div>
+          <div class="row-gallery grid"></div>
+
+          <div class="row-step2 panel nested disabled">
+            <h2>Step 2 · 依次确认三个朝向，自动拼出 4×4 精灵表</h2>
+            <div class="reference-preview">
+              <img class="row-reference-img" alt="选定的立绘" />
+              <div style="flex:1;">
+                <div style="font-size:13px;color:var(--muted);margin-bottom:6px;">依次确认 正面/侧面/背面 的站立图，每确认一个会自动生成该方向的两张迈步图（右手迈左脚 / 左手迈右脚）；三个方向都完成后自动拼出 4×4 精灵表（"右"由"左"镜像得到，不用单独生成）</div>
+                <textarea class="row-extra-prompt" placeholder="（可选）补充说明，例如：走路摆臂幅度更大一些" style="min-height:50px;"></textarea>
+                <select class="row-step2-quality">
+                  <option value="high">质量：高</option>
+                  <option value="medium">质量：中</option>
+                  <option value="low" selected>质量：低</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="direction-cards">
+              <div class="direction-card" data-direction="front">
+                <h3>正面</h3>
+                <div class="direction-standing-preview"></div>
+                <div class="row direction-actions">
+                  <button class="direction-confirm-btn">生成迈步图</button>
+                </div>
+                <div class="direction-status status"></div>
+                <div class="direction-walkframes"></div>
+              </div>
+
+              <div class="direction-card" data-direction="left">
+                <h3>侧面（左）</h3>
+                <div class="direction-standing-preview"></div>
+                <div class="row direction-actions">
+                  <button class="direction-generate-standing-btn">生成侧面站立图</button>
+                  <button class="direction-regenerate-standing-btn secondary" style="display:none;">重新生成</button>
+                  <button class="direction-confirm-btn" style="display:none;">确认，生成迈步图</button>
+                </div>
+                <div class="direction-status status"></div>
+                <div class="direction-walkframes"></div>
+              </div>
+
+              <div class="direction-card" data-direction="back">
+                <h3>背面</h3>
+                <div class="direction-standing-preview"></div>
+                <div class="row direction-actions">
+                  <button class="direction-generate-standing-btn">生成背面站立图</button>
+                  <button class="direction-regenerate-standing-btn secondary" style="display:none;">重新生成</button>
+                  <button class="direction-confirm-btn" style="display:none;">确认，生成迈步图</button>
+                </div>
+                <div class="direction-status status"></div>
+                <div class="direction-walkframes"></div>
+              </div>
+            </div>
+
+            <div class="row">
+              <button class="row-assemble-auto" disabled>生成最终 4×4 精灵表</button>
+            </div>
+            <div class="row-sprite-status status"></div>
+            <div class="row-sprite-result"></div>
+          </div>
+
+          <div class="row-step3 panel nested disabled">
+            <h2>Step 3 · 生成表情立绘（半身像，聊天头像用）</h2>
+            <div class="row">
+              <textarea class="row-portrait-extra" placeholder="（可选）补充说明，例如：脸红更明显一些" style="min-height:44px;flex:1;"></textarea>
+              <select class="row-portrait-quality">
+                <option value="high">质量：高</option>
+                <option value="medium" selected>质量：中</option>
+                <option value="low">质量：低</option>
+              </select>
+            </div>
+            <div class="emotion-cards">
+              <div class="emotion-card" data-emotion="normal">
+                <h3>正常</h3>
+                <div class="emotion-preview"></div>
+                <button class="emotion-generate-btn">生成</button>
+                <div class="emotion-status status"></div>
+              </div>
+              <div class="emotion-card" data-emotion="happy">
+                <h3>开心</h3>
+                <div class="emotion-preview"></div>
+                <button class="emotion-generate-btn">生成</button>
+                <div class="emotion-status status"></div>
+              </div>
+              <div class="emotion-card" data-emotion="sad">
+                <h3>难过</h3>
+                <div class="emotion-preview"></div>
+                <button class="emotion-generate-btn">生成</button>
+                <div class="emotion-status status"></div>
+              </div>
+              <div class="emotion-card" data-emotion="shocked">
+                <h3>震惊</h3>
+                <div class="emotion-preview"></div>
+                <button class="emotion-generate-btn">生成</button>
+                <div class="emotion-status status"></div>
+              </div>
+              <div class="emotion-card" data-emotion="angry">
+                <h3>生气</h3>
+                <div class="emotion-preview"></div>
+                <button class="emotion-generate-btn">生成</button>
+                <div class="emotion-status status"></div>
+              </div>
+              <div class="emotion-card" data-emotion="shy">
+                <h3>害羞</h3>
+                <div class="emotion-preview"></div>
+                <button class="emotion-generate-btn">生成</button>
+                <div class="emotion-status status"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row-step4 panel nested disabled">
+            <h2>Step 4 · 编写人生轨迹</h2>
+            <div style="font-size:13px;color:var(--muted);margin-bottom:8px;">输入一些关键词/设定，AI 会据此撰写一段背景故事；也可以在下面的文本框里直接手写或修改，内容会自动保存</div>
+            <textarea class="row-lifestory-seed" placeholder="（可选）例如：曾经是个渔村少年，因为一次意外来到酒店打工" style="min-height:50px;"></textarea>
+            <div class="row">
+              <button class="lifestory-generate-btn">AI 生成</button>
+              <span class="lifestory-status status"></span>
+            </div>
+            <textarea class="row-lifestory-text" placeholder="人生轨迹内容会显示在这里，可以直接编辑" style="min-height:180px;margin-top:10px;"></textarea>
+            <div class="row">
+              <button class="lifestory-save-btn secondary">保存</button>
+              <span class="lifestory-save-status status"></span>
+            </div>
+          </div>
+
+          <div class="row-step5 panel nested disabled">
+            <h2>Step 5 · 和角色聊天</h2>
+            <div class="chat-layout">
+              <div class="chat-mood-panel">
+                <div class="chat-mood-portrait"></div>
+                <div class="chat-mood-label">心情：正常</div>
+                <div class="chat-intimacy">
+                  <div class="chat-intimacy-label">亲密度：<span class="chat-intimacy-value">0</span></div>
+                  <div class="chat-intimacy-bar"><div class="chat-intimacy-fill"></div></div>
+                </div>
+                <button class="chat-reset-btn secondary">重置对话</button>
+              </div>
+              <div class="chat-main">
+                <div class="chat-messages"></div>
+                <div class="row">
+                  <input type="text" class="chat-input" placeholder="跟角色说点什么…" style="flex:1;" maxlength="500" />
+                  <button class="chat-send-btn">发送</button>
+                </div>
+                <div class="chat-status status"></div>
+              </div>
+            </div>
+            <details class="chat-prompt-details">
+              <summary>查看/编辑发送给模型的 System Prompt</summary>
+              <div style="font-size:12px;color:var(--muted);margin:8px 0 4px;">System Prompt（可直接编辑；留空 = 自动生成，填了内容 = 之后发送都用你写的这版）：</div>
+              <textarea class="chat-prompt-system" placeholder="留空则每轮自动生成…" style="min-height:140px;width:100%;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;"></textarea>
+              <div class="row" style="margin-top:6px;">
+                <button class="chat-prompt-clear-btn secondary">清空（改回自动生成）</button>
+              </div>
+              <div style="font-size:12px;color:var(--muted);margin:10px 0 4px;">完整 input（含历史对话，只读）：</div>
+              <pre class="chat-prompt-input"></pre>
+            </details>
+          </div>
+        </div>
+      </template>
+    </section>
+
+    <!-- 场景生成 -->
+    <section id="tab-scene" class="tab-panel">
+      <div class="panel">
+        <div class="placeholder">场景生成工作流敬请期待</div>
+      </div>
+    </section>
+  </div>
+
+<script src="theme.js"></script>
+<script src="nav.js"></script>
+<script src="app.js"></script>
+<script src="character.js"></script>
+</body>
+</html>
